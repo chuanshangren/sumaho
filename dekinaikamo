@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>5本指ネイルAR（スマホ対応）</title>
+  <style>
+    body { 
+      margin: 0; 
+      overflow: hidden; 
+      font-family: sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    canvas, video {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+    }
+    #ui-controls {
+      position: absolute;
+      bottom: 5vh; /* スマホ下部に余白 */
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+    }
+    #thumbnails {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: nowrap;
+    }
+    #thumbnails img {
+      width: 60px;  /* スマホで押しやすい大きさ */
+      height: 60px;
+      object-fit: cover;
+      border-radius: 10px;
+      cursor: pointer;
+      opacity: 0.7;
+      border: 2px solid transparent;
+      transition: all 0.2s ease;
+    }
+    #thumbnails img.active {
+      opacity: 1;
+      border: 2px solid #ff7eb9;
+    }
+  </style>
+</head>
+<body>
+  <video id="video" autoplay playsinline></video>
+  <canvas id="canvas"></canvas>
+
+  <div id="ui-controls">
+    <div id="thumbnails"></div>
+  </div>
+
+  <!-- MediaPipe Handsライブラリ -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // ネイルデザインセット
+    const nailSets = [
+      ["neirugazou/test/R_oya.png","neirugazou/test/R_hito.png","neirugazou/test/R_naka.png","neirugazou/test/R_kusu.png","neirugazou/test/R_koyu.png"],
+      ["neirugazou/test/L_oya.png","neirugazou/test/L_hito.png","neirugazou/test/L_naka.png","neirugazou/test/L_kusu.png","neirugazou/test/L_koyu.png"],
+      ["neirugazou/test/nail.png","neirugazou/test/nail.png","neirugazou/test/nail.png","neirugazou/test/nail.png","neirugazou/test/nail.png"],
+      ["neirugazou/test/set4_oya.png","neirugazou/test/set4_hito.png","neirugazou/test/set4_naka.png","neirugazou/test/set4_kusu.png","neirugazou/test/set4_koyu.png"],
+      ["neirugazou/test/set5_oya.png","neirugazou/test/set5_hito.png","neirugazou/test/set5_naka.png","neirugazou/test/set5_kusu.png","neirugazou/test/set5_koyu.png"]
+    ];
+
+    // サムネイル用代表画像
+    const thumbnailImages = [
+      "neirugazou/UI/samune_1.png",
+      "neirugazou/UI/L_oya2.png",
+      "neirugazou/UI/samune_2.png",
+      "neirugazou/UI/samune_5.png",
+      "neirugazou/UI/samune_3.png"
+    ];
+
+    let currentSetIndex = 0;
+
+    // サムネイルをUIに追加
+    const thumbnailsContainer = document.getElementById("thumbnails");
+    thumbnailImages.forEach((src, i) => {
+      const img = document.createElement("img");
+      img.src = src;
+      if (i === 0) img.classList.add("active");
+
+      const handler = () => {
+        currentSetIndex = i;
+        document.querySelectorAll("#thumbnails img").forEach(el => el.classList.remove("active"));
+        img.classList.add("active");
+      };
+
+      img.addEventListener("click", handler);
+      img.addEventListener("touchstart", handler);
+
+      thumbnailsContainer.appendChild(img);
+    });
+
+    // MediaPipe Hands 設定
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.7
+    });
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    hands.onResults(results => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) return;
+
+      const landmarks = results.multiHandLandmarks[0];
+
+      const fingers = [
+        { tip: 4,  base: 3, width: 0.06, height: 0.12 },
+        { tip: 8,  base: 5, width: 0.05, height: 0.10 },
+        { tip: 12, base: 9, width: 0.05, height: 0.10 },
+        { tip: 16, base: 13, width: 0.05, height: 0.10 },
+        { tip: 20, base: 17, width: 0.04, height: 0.09 }
+      ];
+
+      fingers.forEach((f, i) => {
+        const base = landmarks[f.base];
+        const tip = landmarks[f.tip];
+        const x1 = base.x * canvas.width;
+        const y1 = base.y * canvas.height;
+        const x2 = tip.x * canvas.width;
+        const y2 = tip.y * canvas.height;
+
+        const angle = Math.atan2(y2 - y1, x2 - x1) + Math.PI/2;
+        const nailWidth = canvas.width * f.width;
+        const nailHeight = canvas.height * f.height;
+
+        const nailImg = new Image();
+        nailImg.src = nailSets[currentSetIndex][i];
+
+        ctx.save();
+        ctx.translate(x2, y2);
+        ctx.rotate(angle);
+        ctx.drawImage(nailImg, -nailWidth/2, -nailHeight/2, nailWidth, nailHeight);
+        ctx.restore();
+      });
+    });
+
+    const camera = new Camera(video, {
+      onFrame: async () => { await hands.send({ image: video }); },
+      width: 640,
+      height: 480
+    });
+    camera.start();
+  </script>
+</body>
+</html>
